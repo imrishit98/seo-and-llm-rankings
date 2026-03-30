@@ -165,6 +165,42 @@ def check_heading_hierarchy(levels: list) -> list:
     return issues
 
 
+def _parse_robots_sections(lines: list) -> dict:
+    """Parse robots.txt into {user-agent: [(directive, path), ...]}."""
+    sections = {}
+    current_agents = []
+    for raw_line in lines:
+        line = raw_line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if ":" not in line:
+            continue
+        directive, _, value = line.partition(":")
+        directive = directive.strip().lower()
+        value = value.strip()
+        if directive == "user-agent":
+            current_agents = [value.lower()]
+        elif directive in ("allow", "disallow") and current_agents:
+            for agent in current_agents:
+                sections.setdefault(agent, []).append((directive, value))
+    return sections
+
+
+def _is_fully_blocked(rules: list) -> bool:
+    """Return True only if a rule set blocks the entire site (Disallow: /)
+    without a broader Allow that overrides it. Path-specific blocks like
+    Disallow: /api/ do NOT count as fully blocked."""
+    has_root_disallow = any(
+        d == "disallow" and p == "/" for d, p in rules
+    )
+    if not has_root_disallow:
+        return False
+    has_root_allow = any(
+        d == "allow" and p == "/" for d, p in rules
+    )
+    return not has_root_allow
+
+
 def check_robots(url: str) -> dict:
     """Check robots.txt for AI bot access."""
     parsed = urllib.parse.urlparse(url)
@@ -180,27 +216,26 @@ def check_robots(url: str) -> dict:
     result = {"exists": False, "bots": {}, "raw_snippet": ""}
     if content and status == 200:
         result["exists"] = True
-        content_lower = content.lower()
+        lines = content.splitlines()
+        bot_sections = _parse_robots_sections(lines)
+
         for bot in ai_bots:
             bot_lower = bot.lower()
-            if bot_lower in content_lower:
-                idx = content_lower.index(bot_lower)
-                region = content[max(0, idx - 20):idx + len(bot) + 60]
-                if "disallow: /" in region.lower() and "disallow: /." not in region.lower():
+            if bot_lower in bot_sections:
+                rules = bot_sections[bot_lower]
+                if _is_fully_blocked(rules):
                     result["bots"][bot] = "BLOCKED"
-                elif "allow: /" in region.lower():
+                elif any(r[0] == "allow" for r in rules):
                     result["bots"][bot] = "ALLOWED"
                 else:
                     result["bots"][bot] = "MENTIONED"
             else:
                 result["bots"][bot] = "NOT_CONFIGURED"
 
-        if "disallow: /" in content_lower:
-            wildcard = re.search(r"user-agent:\s*\*.*?disallow:\s*/\s*$", content_lower, re.M)
-            if wildcard:
-                for bot in ai_bots:
-                    if result["bots"].get(bot) == "NOT_CONFIGURED":
-                        result["bots"][bot] = "BLOCKED_BY_WILDCARD"
+        if "*" in bot_sections and _is_fully_blocked(bot_sections["*"]):
+            for bot in ai_bots:
+                if result["bots"].get(bot) == "NOT_CONFIGURED":
+                    result["bots"][bot] = "BLOCKED_BY_WILDCARD"
     return result
 
 
