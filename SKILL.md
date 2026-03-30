@@ -2,6 +2,8 @@
 name: seo-and-llm-rankings
 description: >-
   Audits websites for traditional SEO health and AI search visibility (GEO). Generates prioritized reports with actionable fixes and ready-to-use prompts for AI coding agents. Covers Google, Bing, ChatGPT, Perplexity, Claude, Gemini, Copilot, and Google AI Overviews. Use when auditing SEO, LLM visibility, generative engine optimization, AI Overviews, or AI search optimization.
+metadata:
+  version: 1.0.0
 ---
 
 # SEO & LLM Rankings
@@ -33,9 +35,9 @@ Only ask what you don't already know. If the user gives a URL, use URL mode. If 
 
 This skill supports two audit modes:
 
-| Mode | When to Use | How It Works |
-|------|-------------|-------------|
-| **URL mode** | Site is live / deployed | Fetches pages via HTTP, checks robots.txt, sitemap, llms.txt, load time |
+| Mode              | When to Use                    | How It Works                                                                    |
+| ----------------- | ------------------------------ | ------------------------------------------------------------------------------- |
+| **URL mode**      | Site is live / deployed        | Fetches pages via HTTP, checks robots.txt, sitemap, llms.txt, load time         |
 | **Codebase mode** | Site is local / pre-deployment | Scans project files using Glob, Read, Grep -- checks HTML, layout files, config |
 
 **Codebase mode** is especially useful for:
@@ -207,17 +209,17 @@ Grep: "og:title|og:description|og:image|twitter:card|openGraph" in layout/page f
 
 **AI Crawler Access -- check robots.txt for these bots (in URL mode, fetch directly; in codebase mode, read the robots.txt file from public/ or project root):**
 
-| Bot | Platform | Purpose |
-|-----|----------|---------|
-| GPTBot | OpenAI | ChatGPT training/knowledge |
-| ChatGPT-User | OpenAI | ChatGPT web browsing |
-| ClaudeBot | Anthropic | Claude training |
-| Claude-Web | Anthropic | Claude web search |
-| anthropic-ai | Anthropic | Claude training data |
-| PerplexityBot | Perplexity | Real-time search answers |
-| Google-Extended | Google | Gemini / AI Overviews |
-| Applebot-Extended | Apple | Apple Intelligence |
-| Bingbot | Microsoft | Copilot (uses Bing index) |
+| Bot               | Platform   | Purpose                    |
+| ----------------- | ---------- | -------------------------- |
+| GPTBot            | OpenAI     | ChatGPT training/knowledge |
+| ChatGPT-User      | OpenAI     | ChatGPT web browsing       |
+| ClaudeBot         | Anthropic  | Claude training            |
+| Claude-Web        | Anthropic  | Claude web search          |
+| anthropic-ai      | Anthropic  | Claude training data       |
+| PerplexityBot     | Perplexity | Real-time search answers   |
+| Google-Extended   | Google     | Gemini / AI Overviews      |
+| Applebot-Extended | Apple      | Apple Intelligence         |
+| Bingbot           | Microsoft  | Copilot (uses Bing index)  |
 
 **llms.txt File:**
 Check if `https://example.com/llms.txt` exists. This AI discovery file (introduced 2024, widely adopted 2026) provides structured context to LLMs. Sites with llms.txt saw ~35% increase in AI visibility within 60 days. If missing, recommend creating one -- see [references/fix-prompt-templates.md](references/fix-prompt-templates.md) for a ready-to-use prompt.
@@ -282,57 +284,57 @@ Generate this report after completing all three phases:
 
 ## SEO Findings
 
-| Priority | Issue | Impact | Fix |
-|----------|-------|--------|-----|
-| P0 | [issue] | [impact] | [specific fix] |
-| P1 | [issue] | [impact] | [specific fix] |
-| P2 | [issue] | [impact] | [specific fix] |
+| Priority | Issue   | Impact   | Fix            |
+| -------- | ------- | -------- | -------------- |
+| P0       | [issue] | [impact] | [specific fix] |
+| P1       | [issue] | [impact] | [specific fix] |
+| P2       | [issue] | [impact] | [specific fix] |
 
 ## GEO / AI Visibility Findings
 
 ### AI Citation Score: X/10
 
-| Dimension | Score | Assessment |
-|-----------|-------|-----------|
-| Extractability | X/10 | [details] |
-| Quotability | X/10 | [details] |
-| Authority | X/10 | [details] |
-| Freshness | X/10 | [details] |
-| Entity Clarity | X/10 | [details] |
+| Dimension      | Score | Assessment |
+| -------------- | ----- | ---------- |
+| Extractability | X/10  | [details]  |
+| Quotability    | X/10  | [details]  |
+| Authority      | X/10  | [details]  |
+| Freshness      | X/10  | [details]  |
+| Entity Clarity | X/10  | [details]  |
 
 ### AI Crawler Access
 
-| Bot | Status |
-|-----|--------|
-| GPTBot | Allowed / Blocked / Not configured |
-| ClaudeBot | Allowed / Blocked / Not configured |
-| PerplexityBot | Allowed / Blocked / Not configured |
+| Bot             | Status                             |
+| --------------- | ---------------------------------- |
+| GPTBot          | Allowed / Blocked / Not configured |
+| ClaudeBot       | Allowed / Blocked / Not configured |
+| PerplexityBot   | Allowed / Blocked / Not configured |
 | Google-Extended | Allowed / Blocked / Not configured |
-| Bingbot | Allowed / Blocked / Not configured |
+| Bingbot         | Allowed / Blocked / Not configured |
 
 ### llms.txt: Present / Missing
 
 ### Platform Readiness
 
-| Platform | Ready | Key Gap |
-|----------|-------|---------|
-| Google (traditional) | Yes/No | [gap] |
-| Google AI Overviews | Yes/No | [gap] |
-| ChatGPT | Yes/No | [gap] |
-| Perplexity | Yes/No | [gap] |
-| Claude | Yes/No | [gap] |
-| Copilot | Yes/No | [gap] |
+| Platform             | Ready  | Key Gap |
+| -------------------- | ------ | ------- |
+| Google (traditional) | Yes/No | [gap]   |
+| Google AI Overviews  | Yes/No | [gap]   |
+| ChatGPT              | Yes/No | [gap]   |
+| Perplexity           | Yes/No | [gap]   |
+| Claude               | Yes/No | [gap]   |
+| Copilot              | Yes/No | [gap]   |
 
 ## GEO Methods Applied
 
-| Method | Present | Expected Boost |
-|--------|---------|----------------|
-| Citations with sources | Yes/No | +27-40% |
-| Statistics with data | Yes/No | +33-37% |
-| Expert quotes | Yes/No | +30-43% |
-| Answer capsules | Yes/No | High |
-| FAQ schema | Yes/No | +40% |
-| Authoritative tone | Yes/No | +25% |
+| Method                 | Present | Expected Boost |
+| ---------------------- | ------- | -------------- |
+| Citations with sources | Yes/No  | +27-40%        |
+| Statistics with data   | Yes/No  | +33-37%        |
+| Expert quotes          | Yes/No  | +30-43%        |
+| Answer capsules        | Yes/No  | High           |
+| FAQ schema             | Yes/No  | +40%           |
+| Authoritative tone     | Yes/No  | +25%           |
 
 ## Prioritized Action Plan
 
@@ -600,14 +602,14 @@ Include FAQPage schema. Include SpeakableSpecification for TL;DR.
 
 For sites that could benefit from pages at scale, suggest opportunities from these playbooks:
 
-| If the site has... | Suggest... |
-|--------------------|-----------|
+| If the site has...        | Suggest...                                  |
+| ------------------------- | ------------------------------------------- |
 | Product with integrations | Integration pages (`/integrations/[tool]/`) |
-| Multi-segment audience | Persona pages (`/for/[audience]/`) |
-| Local presence | Location pages (`/[service]/[city]/`) |
-| Competitor landscape | Comparison pages (`/compare/[x]-vs-[y]/`) |
-| Industry expertise | Glossary pages (`/glossary/[term]/`) |
-| Design/creative product | Template pages (`/templates/[type]/`) |
+| Multi-segment audience    | Persona pages (`/for/[audience]/`)          |
+| Local presence            | Location pages (`/[service]/[city]/`)       |
+| Competitor landscape      | Comparison pages (`/compare/[x]-vs-[y]/`)   |
+| Industry expertise        | Glossary pages (`/glossary/[term]/`)        |
+| Design/creative product   | Template pages (`/templates/[type]/`)       |
 
 Only suggest if there's genuine search demand and the site has (or can create) unique data for each page. Use subfolders, not subdomains.
 
@@ -619,26 +621,26 @@ For detailed ranking factors per platform, see [references/platform-ranking-fact
 
 **Quick reference:**
 
-| Platform | Primary Index | Key Factor | Unique Requirement |
-|----------|--------------|------------|-------------------|
-| Google | Google | Backlinks + E-E-A-T | Core Web Vitals |
-| Google AI Overviews | Google | E-E-A-T + Schema | Knowledge Graph |
-| ChatGPT | Bing-based | Domain Authority | Content-Answer Fit |
-| Perplexity | Own + Google | Semantic Relevance | FAQ Schema, freshness |
-| Claude | Brave | Factual Density | Brave Search indexing |
-| Copilot | Bing | Bing Index | MS Ecosystem presence |
+| Platform            | Primary Index | Key Factor          | Unique Requirement    |
+| ------------------- | ------------- | ------------------- | --------------------- |
+| Google              | Google        | Backlinks + E-E-A-T | Core Web Vitals       |
+| Google AI Overviews | Google        | E-E-A-T + Schema    | Knowledge Graph       |
+| ChatGPT             | Bing-based    | Domain Authority    | Content-Answer Fit    |
+| Perplexity          | Own + Google  | Semantic Relevance  | FAQ Schema, freshness |
+| Claude              | Brave         | Factual Density     | Brave Search indexing |
+| Copilot             | Bing          | Bing Index          | MS Ecosystem presence |
 
 ---
 
 ## Validation Tools
 
-| Tool | URL | Purpose |
-|------|-----|---------|
+| Tool                     | URL                                 | Purpose                        |
+| ------------------------ | ----------------------------------- | ------------------------------ |
 | Google Rich Results Test | search.google.com/test/rich-results | Schema validation (renders JS) |
-| Schema.org Validator | validator.schema.org | Schema syntax check |
-| PageSpeed Insights | pagespeed.web.dev | Core Web Vitals |
-| Google Search Console | search.google.com/search-console | Indexing, errors, performance |
-| Bing Webmaster Tools | bing.com/webmasters | Bing indexing |
+| Schema.org Validator     | validator.schema.org                | Schema syntax check            |
+| PageSpeed Insights       | pagespeed.web.dev                   | Core Web Vitals                |
+| Google Search Console    | search.google.com/search-console    | Indexing, errors, performance  |
+| Bing Webmaster Tools     | bing.com/webmasters                 | Bing indexing                  |
 
 ---
 
