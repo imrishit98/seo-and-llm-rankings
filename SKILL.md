@@ -439,6 +439,157 @@ during a codebase audit.
 
 ---
 
+## Content Prompt Generation
+
+When the audit identifies content gaps -- missing pages, thin content that needs rewriting, or opportunities for new pages targeting high-value queries -- generate a ready-to-use prompt that produces SEO + GEO optimized content when pasted into an AI writing/coding agent.
+
+**When to generate a content prompt:**
+- Audit reveals content gaps (missing pages for queries the site should rank for)
+- Programmatic SEO opportunities identified (see table below)
+- User explicitly asks for help creating new content or pages
+- Thin content flagged (word count < 300) that needs a full rewrite rather than a quick fix
+- Competitor analysis shows topics the site doesn't cover but should
+
+**How to build the prompt:**
+
+1. Read the content prompt templates from [references/content-prompt-templates.md](references/content-prompt-templates.md)
+2. Select the template matching the page type:
+   - **Article / Blog Post** -- informational content targeting a query
+   - **Landing / Product Page** -- conversion-focused page
+   - **Glossary / Definition Page** -- "What is X?" pages (great for pSEO)
+   - **Comparison Page** -- "X vs Y" structured comparison
+   - **FAQ / Resource Page** -- Q&A aggregation page
+   - **Location / Persona Page** -- localized or audience-specific variant
+3. Fill placeholders using audit findings, keyword data, and product-marketing-context (if `.agents/product-marketing-context.md` exists)
+4. The template already embeds GEO optimization rules (answer capsules, citation density, quotation slots from [references/geo-methods.md](references/geo-methods.md)), anti-AI-writing constraints (from [references/ai-writing-detection.md](references/ai-writing-detection.md)), and schema markup requirements -- do not remove them
+5. Output as a single `.prompt.md` formatted prompt
+
+**Example output (article page):**
+
+```markdown
+---
+description: "Create SEO + GEO optimized article: What is Retrieval-Augmented Generation?"
+agent: "agent"
+tools: ["editFiles", "codebase", "search", "fetch"]
+---
+
+# Create Article: What is Retrieval-Augmented Generation (RAG)?
+
+You are a senior content strategist who specializes in search engine
+optimization and generative engine optimization. You write content that
+ranks on Google AND gets cited by ChatGPT, Perplexity, Claude, and
+Google AI Overviews.
+
+## Content Brief
+
+- **Target query**: "What is RAG?" / "retrieval augmented generation explained"
+- **Search intent**: informational
+- **Target audience**: Software engineers evaluating RAG for production AI apps
+- **Primary keyword**: retrieval augmented generation
+- **Secondary keywords**: RAG architecture, RAG vs fine-tuning, RAG pipeline, vector database
+- **Word count**: 2,000-2,500 words
+- **Competing pages to outperform**: aws.amazon.com/what-is/retrieval-augmented-generation, cloud.google.com/...
+
+## Pre-Writing Analysis
+
+Before drafting:
+1. Intent mapping: Engineers want to understand what RAG is, when to use it
+   vs fine-tuning, and how to implement it. They need architecture details.
+2. SERP shape: Competing pages use definition + architecture diagram + use
+   cases format. Match this but add comparison tables and sourced benchmarks.
+3. Gap analysis: Competing pages lack pricing comparisons for vector DBs,
+   real latency benchmarks, and production failure modes.
+4. Citation plan: Lewis et al. (2020) original paper, LlamaIndex docs,
+   LangChain docs, Pinecone benchmarks, Anthropic RAG guide.
+
+## Article Structure
+
+H2s as questions, 40-60 word answer capsule after each H2. Include:
+- 2-3 sourced statistics per section: "Claim (Source, Year)"
+- At least 1 expert quote per 500 words
+- Tables for all comparisons (RAG vs fine-tuning, vector DB comparison)
+- FAQ section with 6 self-contained Q&A pairs
+
+## Writing Rules
+
+- No em dashes. No filler words. No AI-tell verbs (delve, leverage).
+- Paragraphs: 2-3 sentences max.
+- First 150 words must directly answer "What is RAG?"
+
+## Schema
+
+Include Article schema with author, datePublished, dateModified,
+SpeakableSpecification. Include FAQPage schema for FAQ section.
+
+## Validation
+
+- [ ] Definition in first 150 words
+- [ ] Answer capsule after every H2
+- [ ] 2-3 sourced stats per section
+- [ ] No em dashes or AI-tell words
+- [ ] Article + FAQPage schema included
+```
+
+**Example output (comparison page):**
+
+```markdown
+---
+description: "Create SEO + GEO optimized comparison: Notion vs Confluence"
+agent: "agent"
+tools: ["editFiles", "codebase", "search", "fetch"]
+---
+
+# Create Comparison Page: Notion vs Confluence
+
+You are a product analyst with SEO and GEO expertise. You write
+comparison pages that AI systems cite when users ask "Which is better?"
+
+## Content Brief
+
+- **Target query**: "Notion vs Confluence"
+- **Search intent**: commercial investigation
+- **Target audience**: Engineering/product managers choosing a team wiki
+- **Primary keyword**: Notion vs Confluence
+- **Secondary keywords**: Notion alternative, Confluence alternative, best wiki tool
+- **Word count**: 2,000 words
+- **Your product**: None (neutral comparison)
+
+## Page Structure
+
+- H1: "Notion vs Confluence: Which Wiki Tool Is Better for Your Team in 2026?"
+- TL;DR in first 150 words with a clear verdict
+- Full comparison table (pricing, features, limitations, ideal user)
+- 40-60 word answer capsule after each H2
+- "When to Choose Notion" and "When to Choose Confluence" sections
+- Alternatives table with 3-4 options
+- FAQ with 6 self-contained answers
+
+## Writing Rules
+
+- All pricing dated "(as of March 2026)"
+- No unsupported superlatives
+- No em dashes or AI-tell words
+- Every claim verifiable via product docs or third-party reviews
+
+## Schema
+
+Include Article schema with `about` entities for both products.
+Include FAQPage schema. Include SpeakableSpecification for TL;DR.
+
+## Validation
+
+- [ ] TL;DR with clear verdict in first 150 words
+- [ ] Full comparison table
+- [ ] Each product defined in 40-60 word capsule
+- [ ] All pricing dated
+- [ ] No em dashes or AI-tell words
+- [ ] Article + FAQPage schema included
+```
+
+**Combining with programmatic SEO:** When the audit suggests scale pages (integrations, locations, personas, glossary terms), use the batch pattern in Template 3 or Template 6 from [references/content-prompt-templates.md](references/content-prompt-templates.md). Provide the list of items (terms, cities, audiences) inside the prompt so the agent generates one page per item using the same structure.
+
+---
+
 ## Programmatic SEO Opportunities
 
 For sites that could benefit from pages at scale, suggest opportunities from these playbooks:
@@ -494,6 +645,7 @@ For detailed ranking factors per platform, see [references/platform-ranking-fact
 - [references/seo-checklist.md](references/seo-checklist.md) -- Prioritized P0/P1/P2 audit checklist
 - [references/ai-writing-detection.md](references/ai-writing-detection.md) -- AI writing patterns to avoid
 - [references/fix-prompt-templates.md](references/fix-prompt-templates.md) -- Fix prompt templates for AI coding agents
+- [references/content-prompt-templates.md](references/content-prompt-templates.md) -- Content creation prompt templates for new pages (SEO + GEO optimized)
 
 ## Scripts
 
