@@ -7,32 +7,100 @@ schema markup, Open Graph tags, content metrics, and more.
 Usage:
     python3 scripts/seo_audit.py "https://example.com"
     python3 scripts/seo_audit.py "https://example.com" --full
+    python3 scripts/seo_audit.py "https://example.com" --ua "Custom/Agent 1.0"
 """
 import argparse
 import json
 import re
+import ssl
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
+USER_AGENTS = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+    "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0",
+]
 
-def fetch_url(url: str, timeout: int = 30) -> tuple:
-    """Fetch URL and return (content, headers, load_time, status_code)."""
-    try:
-        start = time.time()
-        req = urllib.request.Request(url, headers={
-            "User-Agent": "Mozilla/5.0 (compatible; SEO-GEO-Audit/2.0)"
-        })
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            content = resp.read().decode("utf-8", errors="ignore")
-            headers = dict(resp.headers)
-            load_time = time.time() - start
-            return content, headers, load_time, resp.status
-    except urllib.error.HTTPError as e:
-        return None, None, None, e.code
-    except Exception:
-        return None, None, None, None
+_custom_ua = None
+
+
+def _get_ua(attempt: int) -> str:
+    if _custom_ua:
+        return _custom_ua
+    return USER_AGENTS[attempt % len(USER_AGENTS)]
+
+
+def _classify_error(status_code, exception=None) -> str:
+    """Return a human-readable diagnostic for the fetch failure."""
+    if status_code == 403:
+        return "403 Forbidden -- likely WAF or bot detection (Cloudflare, etc.)"
+    if status_code == 404:
+        return "404 Not Found -- URL may be wrong or CDN is blocking"
+    if status_code == 429:
+        return "429 Too Many Requests -- rate limited"
+    if status_code and 500 <= status_code < 600:
+        return f"{status_code} Server Error -- server issue or aggressive bot blocking"
+    if exception:
+        ename = type(exception).__name__
+        if "timeout" in ename.lower() or "Timeout" in str(exception):
+            return f"Connection timeout -- firewall may be blocking outbound requests ({ename})"
+        if "ssl" in ename.lower() or "SSL" in str(exception):
+            return f"SSL/TLS error -- certificate issue or MITM proxy ({ename}: {exception})"
+        if "ConnectionRefused" in ename or "refused" in str(exception).lower():
+            return f"Connection refused -- host unreachable ({ename})"
+        return f"{ename}: {exception}"
+    if status_code:
+        return f"HTTP {status_code}"
+    return "Unknown error -- no response received"
+
+
+def fetch_url(url: str, timeout: int = 30, max_retries: int = 2) -> tuple:
+    """Fetch URL with retries and UA rotation.
+
+    Returns (content, headers, load_time, status_code, error_msg).
+    On success error_msg is None. On failure content/headers/load_time are None
+    and error_msg contains a diagnostic string.
+    """
+    last_status = None
+    last_error_msg = None
+
+    for attempt in range(max_retries + 1):
+        if attempt > 0:
+            time.sleep(min(2 ** attempt, 8))
+
+        try:
+            start = time.time()
+            req = urllib.request.Request(url, headers={
+                "User-Agent": _get_ua(attempt),
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "en-US,en;q=0.9",
+            })
+            ctx = ssl.create_default_context()
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+                content = resp.read().decode("utf-8", errors="ignore")
+                headers = dict(resp.headers)
+                load_time = time.time() - start
+                if not content or not content.strip():
+                    last_status = resp.status
+                    last_error_msg = "Empty response body -- possible bot trap"
+                    continue
+                return content, headers, load_time, resp.status, None
+        except urllib.error.HTTPError as e:
+            last_status = e.code
+            last_error_msg = _classify_error(e.code)
+            if 500 <= e.code < 600 or e.code == 429:
+                continue
+            return None, None, None, e.code, last_error_msg
+        except Exception as e:
+            last_status = None
+            last_error_msg = _classify_error(None, e)
+            continue
+
+    return None, None, None, last_status, last_error_msg
 
 
 def extract_meta(html: str) -> dict:
@@ -205,7 +273,7 @@ def check_robots(url: str) -> dict:
     """Check robots.txt for AI bot access."""
     parsed = urllib.parse.urlparse(url)
     robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
-    content, _, _, status = fetch_url(robots_url)
+    content, _, _, status, err = fetch_url(robots_url)
 
     ai_bots = [
         "GPTBot", "ChatGPT-User", "ClaudeBot", "Claude-Web",
@@ -243,7 +311,7 @@ def check_sitemap(url: str) -> dict:
     """Check if sitemap.xml exists and basic stats."""
     parsed = urllib.parse.urlparse(url)
     sitemap_url = f"{parsed.scheme}://{parsed.netloc}/sitemap.xml"
-    content, _, _, status = fetch_url(sitemap_url)
+    content, _, _, status, err = fetch_url(sitemap_url)
 
     result = {"exists": False, "url_count": 0}
     if content and status == 200:
@@ -258,7 +326,7 @@ def check_llms_txt(url: str) -> dict:
     """Check if llms.txt exists and validate basic structure."""
     parsed = urllib.parse.urlparse(url)
     llms_url = f"{parsed.scheme}://{parsed.netloc}/llms.txt"
-    content, headers, _, status = fetch_url(llms_url)
+    content, headers, _, status, err = fetch_url(llms_url)
 
     result = {"exists": False, "valid": False, "issues": []}
     if content and status == 200:
@@ -307,7 +375,13 @@ def main():
     parser = argparse.ArgumentParser(description="SEO & GEO Audit (no API required)")
     parser.add_argument("url", help="URL to audit")
     parser.add_argument("--full", action="store_true", help="Show detailed output")
+    parser.add_argument("--ua", type=str, default=None,
+                        help="Override User-Agent string for all requests")
     args = parser.parse_args()
+
+    global _custom_ua
+    if args.ua:
+        _custom_ua = args.ua
 
     url = args.url
     if not url.startswith("http"):
@@ -317,10 +391,23 @@ def main():
     print(f"  SEO & GEO AUDIT: {url}")
     print(f"{'=' * 60}")
 
-    content, headers, load_time, status_code = fetch_url(url)
+    content, headers, load_time, status_code, error_msg = fetch_url(url)
     if not content:
-        print(f"\n  ERROR: Could not fetch URL (status: {status_code})")
-        sys.exit(1)
+        print(f"\n  ERROR: Could not fetch URL")
+        if status_code:
+            print(f"  Status code: {status_code}")
+        if error_msg:
+            print(f"  Diagnosis: {error_msg}")
+        print()
+        print("  Suggestions:")
+        print("    - If using Cursor or Claude Code, try WebFetch tool instead")
+        print("    - If using another AI agent, try its built-in web browsing")
+        print("    - Try: curl -sL -A \"Mozilla/5.0 ...\" \"" + url + "\"")
+        print("    - Check if a firewall or VPN is blocking outbound requests")
+        print("    - Paste the page HTML directly for offline analysis")
+        print("    - Switch to codebase mode if you have the source locally")
+        exit_code = 1 if status_code else 2
+        sys.exit(exit_code)
 
     meta = extract_meta(content)
     heading_issues = check_heading_hierarchy(meta["heading_hierarchy"])

@@ -3,7 +3,7 @@ name: seo-and-llm-rankings
 description: >-
   Audits websites for traditional SEO health and AI search visibility (GEO). Generates prioritized reports with actionable fixes and ready-to-use prompts for AI coding agents. Covers Google, Bing, ChatGPT, Perplexity, Claude, Gemini, Copilot, and Google AI Overviews. Use when auditing SEO, LLM visibility, generative engine optimization, AI Overviews, or AI search optimization.
 metadata:
-  version: 1.0.1
+  version: 1.1.0
 ---
 
 # SEO & LLM Rankings
@@ -28,6 +28,44 @@ If `.agents/product-marketing-context.md` exists, read it before asking question
 9. **Tech stack** -- Next.js, WordPress, Shopify, static HTML, etc.
 
 Only ask what you don't already know. If the user gives a URL, use URL mode. If the user says "audit my project" or "scan the codebase," use codebase mode. If ambiguous, ask.
+
+---
+
+## Platform Detection & URL Fetching Strategy
+
+URL mode fetches live pages via HTTP. This often fails because of WAFs (Cloudflare, etc.), corporate firewalls, bot-detection, or restricted shell environments. Before running any URL-mode fetch, detect your platform and use the most reliable method available.
+
+**How to detect your platform:**
+
+- **Cursor** -- You have a `WebFetch` tool and `WebSearch` tool. You may also have `@Web` mentions available. If you can call `WebFetch`, you are in Cursor.
+- **Claude Code** -- You have a `WebFetch` tool natively. Similar to Cursor but runs in a terminal-based agent.
+- **Codex (OpenAI)** -- You have browser tools or web-fetch MCP tools. Check your available tool list.
+- **Windsurf** -- You have built-in web browsing and URL fetching capability.
+- **Aider / terminal-only agents** -- No built-in web tools. You must rely on shell commands (`curl`, `python3`).
+- **GitHub Copilot Workspace** -- Has web access through its own tool surface.
+
+**URL fetching priority chain (try in order, fall back on failure):**
+
+| Platform | Primary Fetch Method | Fallback 1 | Fallback 2 |
+| --- | --- | --- | --- |
+| **Cursor** | `WebFetch` tool (bypasses WAFs/firewalls) | Python script (`scripts/seo_audit.py`) | `curl` with browser UA |
+| **Claude Code** | `WebFetch` tool | Python script | `curl` with browser UA |
+| **Codex** | `WebFetch` / browser tools | Python script | -- |
+| **Windsurf** | Built-in web browsing | Python script | `curl` with browser UA |
+| **Aider / terminal** | Python script | `curl` with browser UA | -- |
+| **Other** | Python script | `curl` with browser UA | -- |
+
+**Failure detection:** Treat any of these as a fetch failure that should trigger the next fallback:
+- HTTP 403, 404, 5xx status codes
+- Connection timeout or connection refused
+- Empty response body
+- SSL/TLS errors
+- `curl: command not found` (Windows without curl)
+
+**If all methods fail**, do NOT silently skip the check. Inform the user that the URL could not be reached and suggest:
+1. Trying from a different network
+2. Pasting the page HTML or file content directly for analysis
+3. Switching to codebase mode if they have the source locally
 
 ---
 
@@ -63,25 +101,51 @@ python3 scripts/seo_audit.py "https://example.com"
 python3 scripts/seo_audit.py "https://example.com" --full   # detailed output
 ```
 
-**Manual checks using WebFetch / Shell:**
+**Manual checks -- use the fetching strategy from "Platform Detection & URL Fetching Strategy" above.**
+
+Follow the priority chain for your platform. Examples for each method:
+
+**Primary: WebFetch (Cursor, Claude Code, Codex, Windsurf)**
+
+Use `WebFetch` for each resource. This is the most reliable method -- it handles TLS, follows redirects, and bypasses most WAF/bot-detection blocks.
+
+```
+WebFetch("https://example.com")              -- main page HTML
+WebFetch("https://example.com/robots.txt")   -- robots.txt
+WebFetch("https://example.com/sitemap.xml")  -- sitemap
+WebFetch("https://example.com/llms.txt")     -- llms.txt (AI discovery)
+```
+
+If `WebFetch` returns an error for a specific resource (403, 404, 500, or timeout), note the failure and try the next fallback for that resource. Do NOT skip the check silently.
+
+**Fallback 1: Python script**
 
 ```bash
-# Check robots.txt
-curl -s "https://example.com/robots.txt"
+python3 scripts/seo_audit.py "https://example.com"
+python3 scripts/seo_audit.py "https://example.com" --full
+```
 
-# Check sitemap
-curl -s "https://example.com/sitemap.xml" | head -50
+The script has built-in retry logic and User-Agent rotation. If the script reports a fetch failure, it will print a diagnostic message with the status code and suggested next steps.
 
-# Check llms.txt (AI discovery file)
-curl -s "https://example.com/llms.txt"
+**Fallback 2: curl with browser User-Agent**
 
-# Check meta tags
-curl -sL "https://example.com" | grep -E "<title>|<meta name=\"description\"|<meta property=\"og:|application/ld\+json"
+Use a realistic browser User-Agent to avoid bot detection. Add `--retry 2` and `--max-time 30` for resilience.
 
-# Check HTTP headers and redirect chain
-curl -sIL "https://example.com" | grep -E "HTTP|Location|content-type"
+```bash
+UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-# Check page speed (PageSpeed Insights API, no key needed for basic)
+curl -sL -A "$UA" --retry 2 --max-time 30 "https://example.com/robots.txt"
+curl -sL -A "$UA" --retry 2 --max-time 30 "https://example.com/sitemap.xml"
+curl -sL -A "$UA" --retry 2 --max-time 30 "https://example.com/llms.txt"
+curl -sL -A "$UA" --retry 2 --max-time 30 "https://example.com"
+curl -sIL -A "$UA" --retry 2 --max-time 30 "https://example.com"
+```
+
+**If all methods fail for a resource**, tell the user which resource could not be fetched, the error received, and suggest they paste the content manually or switch to codebase mode.
+
+**PageSpeed check (optional, API-based):**
+
+```bash
 curl "https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=https://example.com&strategy=mobile"
 ```
 
@@ -662,4 +726,33 @@ For detailed ranking factors per platform, see [references/platform-ranking-fact
 ```bash
 python3 scripts/seo_audit.py "https://example.com"          # summary
 python3 scripts/seo_audit.py "https://example.com" --full    # detailed
+python3 scripts/seo_audit.py "https://example.com" --ua "Custom/Agent"  # custom User-Agent
 ```
+
+---
+
+## Troubleshooting: URL Fetch Failures
+
+URL fetching can fail for many reasons. Use this table to diagnose and recover.
+
+| Symptom | Likely Cause | Fix |
+| --- | --- | --- |
+| 403 Forbidden | WAF/bot detection (Cloudflare, etc.) | Use `WebFetch` (Cursor/Claude Code) or curl with browser UA |
+| 404 on known pages | URL path wrong OR CDN blocking non-browser agents | Verify URL in a browser, then try `WebFetch` |
+| 429 Too Many Requests | Rate limiting | Wait and retry, or use `WebFetch` |
+| 500 Server Error | Server issue or aggressive bot blocking | Retry with backoff (script does this automatically), try `WebFetch` |
+| Connection timeout | Firewall blocking outbound requests | Use `WebFetch`, or ask user to paste content |
+| Empty response | Bot trap returning empty body | Use `WebFetch`, verify the URL loads in a real browser |
+| SSL/TLS error | Certificate issue or corporate MITM proxy | Add `--insecure` to curl (warn user), or use `WebFetch` |
+| `curl: command not found` | Windows without curl or restricted env | Use Python script (`scripts/seo_audit.py`) or `WebFetch` |
+| Script exits with code 2 | Connection/timeout error (no HTTP status) | Network issue; try `WebFetch` or check VPN/firewall |
+| Script exits with code 1 | HTTP error (got a status code back) | Check the status code in output; likely bot detection |
+
+**Platform-specific notes:**
+
+- **Cursor**: Always prefer the `WebFetch` tool. It handles TLS, follows redirects, and bypasses most WAF blocks. If fetching a URL fails with `WebFetch`, do NOT silently skip the check -- inform the user with the error and suggest they paste the content or switch to codebase mode.
+- **Claude Code**: Same as Cursor -- `WebFetch` is available and preferred.
+- **Codex (OpenAI)**: Use available browser/web tools. Check your tool list for `WebFetch` or equivalent.
+- **Windsurf**: Use built-in browsing capability. Falls back to shell commands.
+- **Terminal-only agents (Aider, etc.)**: Must rely on shell commands. Use the Python script first (it has retry logic and UA rotation), then fall back to curl with a browser User-Agent.
+- **GitHub Copilot Workspace**: Use platform web access tools. Fall back to Python script if unavailable.
