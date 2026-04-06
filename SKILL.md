@@ -3,7 +3,7 @@ name: seo-and-llm-rankings
 description: >-
   Audits websites for traditional SEO health and AI search visibility (GEO). Generates prioritized reports with actionable fixes and ready-to-use prompts for AI coding agents. Covers Google, Bing, ChatGPT, Perplexity, Claude, Gemini, Copilot, and Google AI Overviews. Use when auditing SEO, LLM visibility, generative engine optimization, AI Overviews, or AI search optimization.
 metadata:
-  version: 1.2.1
+  version: 1.2.2
 ---
 
 # SEO & LLM Rankings
@@ -14,6 +14,21 @@ Audit websites for traditional SEO health and AI search visibility (GEO). Genera
 
 **Check for product marketing context first:**
 If `.agents/product-marketing-context.md` exists, read it before asking questions. Use that context and only ask for information not already covered.
+
+**Check for project audit context (repeat runs):**
+When the skill runs inside the **audited site's repository** (typical), look for a persisted audit config so you do not repeat the same findings or contradict known decisions.
+
+**Naming convention (fixed filename):** `seo-llm-audit.context.md`
+
+**Where to look (in order):**
+1. `seo-llm-audit.context.md` at the **repository root** of the audited project (highest priority)
+2. `.agents/seo-llm-audit.context.md` (fallback if you keep agent-only files under `.agents/`)
+
+If found, **read it before Phase 1** and treat it as authoritative for that repo. The file is Markdown with two bullet lists:
+- **Things to ignore** -- Do not report these as issues, or skip automated checks that would only restate them (false positives, accepted tradeoffs, intentional SEO choices, staging-only URLs, etc.).
+- **Keep in mind before auditing** -- Constraints, stack quirks, legal/compliance boundaries, canonical domain, locale strategy, or reminders from past audits.
+
+If the user has fixed an issue since the last run, they should remove or edit the matching ignore bullet so it can surface again if it regresses. When generating the report, **omit ignored items** and **apply "keep in mind"** notes when interpreting findings. If neither path exists, proceed as usual; you may suggest creating the file from [references/seo-llm-audit.context.template.md](references/seo-llm-audit.context.template.md) so repeat audits stay focused.
 
 **Gather missing context by asking the user:**
 
@@ -118,6 +133,8 @@ This skill supports two audit modes:
 ---
 
 ## Audit Workflow
+
+**If root `seo-llm-audit.context.md` or `.agents/seo-llm-audit.context.md` exists in the audited project, read the first one found in that order** and merge its "ignore" and "keep in mind" guidance into every phase below.
 
 ### Phase 1: Technical SEO Scan
 
@@ -762,6 +779,7 @@ For detailed ranking factors per platform, see [references/platform-ranking-fact
 - [references/ai-writing-detection.md](references/ai-writing-detection.md) -- AI writing patterns to avoid
 - [references/fix-prompt-templates.md](references/fix-prompt-templates.md) -- Fix prompt templates for AI coding agents
 - [references/content-prompt-templates.md](references/content-prompt-templates.md) -- Content creation prompt templates for new pages (SEO + GEO optimized)
+- [references/seo-llm-audit.context.template.md](references/seo-llm-audit.context.template.md) -- Template for project-local `seo-llm-audit.context.md` (ignore list + pre-audit notes for repeat runs)
 
 ## Scripts
 
