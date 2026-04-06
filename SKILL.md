@@ -3,7 +3,7 @@ name: seo-and-llm-rankings
 description: >-
   Audits websites for traditional SEO health and AI search visibility (GEO). Generates prioritized reports with actionable fixes and ready-to-use prompts for AI coding agents. Covers Google, Bing, ChatGPT, Perplexity, Claude, Gemini, Copilot, and Google AI Overviews. Use when auditing SEO, LLM visibility, generative engine optimization, AI Overviews, or AI search optimization.
 metadata:
-  version: 1.1.0
+  version: 1.2.0
 ---
 
 # SEO & LLM Rankings
@@ -67,6 +67,35 @@ URL mode fetches live pages via HTTP. This often fails because of WAFs (Cloudfla
 2. Pasting the page HTML or file content directly for analysis
 3. Switching to codebase mode if they have the source locally
 
+### Sitemap and bot protection (critical)
+
+Fetching `https://example.com/sitemap.xml` often fails with **403/empty body** because CDNs and WAFs treat automated fetches as bots. When this skill runs **inside the same workspace as the site being audited** (common in Cursor), **do not rely on HTTP alone for sitemap coverage.**
+
+**Preferred order:**
+
+1. **Scan the audited project on disk** (same repo as the live site) using Glob and Read. Treat discovered sitemap sources as authoritative for URL inventory and technical validation.
+2. **Fallback:** WebFetch / `curl` / `scripts/seo_audit.py` against the live `sitemap.xml` (and sitemap index URLs if you can resolve them).
+
+**What to look for in the codebase (Next.js and similar):**
+
+| Pattern | Meaning |
+| --- | --- |
+| `public/sitemap*.xml`, `static/sitemap*.xml` | Pre-built or exported XML sitemaps |
+| `app/sitemap.ts` / `src/app/sitemap.ts` (or `.js`) | App Router `MetadataRoute.Sitemap` |
+| `app/sitemap/[id]/route.ts` (or similar) | **Multiple sitemaps** for large sites (split routes) |
+| `pages/sitemap.xml.ts` | Pages Router dynamic sitemap (less common) |
+| Any `**/sitemap*.xml` outside `node_modules` | Extra or locale-specific sitemaps |
+
+Use Glob (not only a single path) because larger sites often ship **several** sitemap files (index + parts, or per-locale).
+
+**Audit script (local sitemap scan):** When you have a path to the site repo, pass it so the script reads sitemap files from disk instead of HTTP:
+
+```bash
+python3 scripts/seo_audit.py "https://example.com" --codebase /path/to/the/site/repo
+```
+
+The script discovers `sitemap*.xml`, Next.js `sitemap.ts` / `sitemap.js`, and `**/sitemap/**/route.ts`, aggregates `<loc>` counts and `url:` entries, and reports which files were used. If the skill files live in a different repo than the site, point `--codebase` at the **audited site root**, not the skill install path.
+
 ---
 
 ## Audit Mode Selection
@@ -99,6 +128,7 @@ Run the audit script and manual checks:
 ```bash
 python3 scripts/seo_audit.py "https://example.com"
 python3 scripts/seo_audit.py "https://example.com" --full   # detailed output
+python3 scripts/seo_audit.py "https://example.com" --codebase /path/to/site/repo   # local sitemap scan (bypasses WAF)
 ```
 
 **Manual checks -- use the fetching strategy from "Platform Detection & URL Fetching Strategy" above.**
@@ -204,19 +234,29 @@ Grep: "<title>|<meta|defineMetadata|useHead" in **/*.{astro,vue,svelte}
 
 **Step 3: Check for robots.txt and sitemap**
 
+HTTP fetches for sitemaps are often blocked; **always** scan the repo when the audited site is in the workspace.
+
 ```
 Glob: **/robots.txt
 Glob: **/public/robots.txt
 Glob: **/static/robots.txt
 Glob: **/sitemap*.xml
 Glob: **/public/sitemap*.xml
+Glob: **/static/sitemap*.xml
 ```
 
-For Next.js dynamic generation:
+For Next.js dynamic generation (including **multiple** sitemaps on large sites):
+
 ```
 Glob: **/app/robots.{ts,js}
-Glob: **/app/sitemap.{ts,js}
+Glob: **/src/app/robots.{ts,js}
+Glob: **/app/sitemap*.{ts,tsx,js,jsx}
+Glob: **/src/app/sitemap*.{ts,tsx,js,jsx}
+Glob: **/app/sitemap/**/route.{ts,tsx,js,jsx}
+Glob: **/src/app/sitemap/**/route.{ts,tsx,js,jsx}
 ```
+
+Read every matching sitemap source: static XML (`<loc>` count, sitemap index vs urlset), and TS/JS modules (`url:` entries in the returned array). Sum or compare against the live site as needed.
 
 **Step 4: Check for llms.txt**
 
@@ -721,12 +761,13 @@ For detailed ranking factors per platform, see [references/platform-ranking-fact
 
 ## Scripts
 
-- `scripts/seo_audit.py` -- Full SEO + GEO audit (no API required). Checks meta tags, headings, robots.txt, sitemap, llms.txt, AI crawlers, schema, performance.
+- `scripts/seo_audit.py` -- Full SEO + GEO audit (no API required). Checks meta tags, headings, robots.txt, sitemap, llms.txt, AI crawlers, schema, performance. Use `--codebase` to read sitemap XML and Next.js sitemap modules from disk when HTTP is blocked.
 
 ```bash
 python3 scripts/seo_audit.py "https://example.com"          # summary
 python3 scripts/seo_audit.py "https://example.com" --full    # detailed
 python3 scripts/seo_audit.py "https://example.com" --ua "Custom/Agent"  # custom User-Agent
+python3 scripts/seo_audit.py "https://example.com" --codebase /path/to/site  # local sitemap discovery
 ```
 
 ---
@@ -738,6 +779,7 @@ URL fetching can fail for many reasons. Use this table to diagnose and recover.
 | Symptom | Likely Cause | Fix |
 | --- | --- | --- |
 | 403 Forbidden | WAF/bot detection (Cloudflare, etc.) | Use `WebFetch` (Cursor/Claude Code) or curl with browser UA |
+| 403 on `/sitemap.xml` only | Same; sitemaps are often protected | Scan the audited repo for `sitemap*` files and `app/sitemap/**/route.ts`; use `seo_audit.py --codebase` |
 | 404 on known pages | URL path wrong OR CDN blocking non-browser agents | Verify URL in a browser, then try `WebFetch` |
 | 429 Too Many Requests | Rate limiting | Wait and retry, or use `WebFetch` |
 | 500 Server Error | Server issue or aggressive bot blocking | Retry with backoff (script does this automatically), try `WebFetch` |
