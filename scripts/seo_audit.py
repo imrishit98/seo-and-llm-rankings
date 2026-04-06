@@ -8,9 +8,11 @@ Usage:
     python3 scripts/seo_audit.py "https://example.com"
     python3 scripts/seo_audit.py "https://example.com" --full
     python3 scripts/seo_audit.py "https://example.com" --ua "Custom/Agent 1.0"
+    python3 scripts/seo_audit.py "https://example.com" --codebase /path/to/site/repo
 """
 import argparse
 import json
+import os
 import re
 import ssl
 import sys
@@ -18,6 +20,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
+from typing import List, Optional, Tuple
 
 USER_AGENTS = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -307,19 +311,196 @@ def check_robots(url: str) -> dict:
     return result
 
 
-def check_sitemap(url: str) -> dict:
-    """Check if sitemap.xml exists and basic stats."""
+# --- Local sitemap discovery (avoids WAF/bot blocks on /sitemap.xml) ---
+
+_SKIP_DIR_NAMES = frozenset({
+    "node_modules", ".git", ".next", "dist", "build", "coverage",
+    ".turbo", ".vercel", "out", "__pycache__", ".venv", "venv",
+    ".cache", "vendor",
+})
+
+_SITEMAP_FILENAME_RE = re.compile(
+    r"^sitemap(-[\w.-]+)?\.(xml|ts|tsx|js|jsx)$",
+    re.I,
+)
+# Next.js MetadataRoute.Sitemap: { url: "https://..." }
+_NEXT_SITEMAP_URL_RE = re.compile(
+    r"""url\s*:\s*(?:['"](https?://[^'"]+)['"]|['"]([/][^'"]*)['"])""",
+    re.I,
+)
+
+
+def _should_skip_dir(name: str) -> bool:
+    if name in _SKIP_DIR_NAMES:
+        return True
+    if name.startswith(".") and name not in (".", ".."):
+        return True
+    return False
+
+
+def _discover_sitemap_paths(root: Path) -> List[Path]:
+    """Find static XML sitemaps and Next.js (etc.) sitemap sources under root."""
+    root = root.resolve()
+    if not root.is_dir():
+        return []
+
+    found: List[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True):
+        dirnames[:] = [d for d in dirnames if not _should_skip_dir(d)]
+        path = Path(dirpath)
+        rel = path.relative_to(root)
+
+        for fn in filenames:
+            p = path / fn
+            if _SITEMAP_FILENAME_RE.match(fn):
+                # Prefer app/public/src/pages; still accept any match (monorepos)
+                found.append(p)
+                continue
+            if fn in ("route.ts", "route.tsx", "route.js", "route.jsx"):
+                if any(seg.lower() == "sitemap" for seg in rel.parts):
+                    found.append(p)
+
+    # Stable order: shorter paths first
+    found.sort(key=lambda x: (len(x.parts), str(x)))
+    return found
+
+
+def _parse_sitemap_xml_stats(text: str) -> Tuple[int, int]:
+    """Returns (page_url_loc_count, child_sitemap_loc_count)."""
+    lower = text.lower()
+    page_locs = 0
+    index_locs = 0
+    if "<urlset" in lower:
+        # <loc> inside url entries (avoid counting sitemap index locs)
+        page_locs = len(re.findall(r"<loc>\s*([^<]+)\s*</loc>", text, re.I))
+    if "<sitemapindex" in lower:
+        index_locs = len(re.findall(r"<loc>\s*([^<]+)\s*</loc>", text, re.I))
+    if "<urlset" not in lower and "<sitemapindex" not in lower and "<?xml" in lower:
+        page_locs = len(re.findall(r"<loc>\s*([^<]+)\s*</loc>", text, re.I))
+    return page_locs, index_locs
+
+
+def _count_urls_in_sitemap_source(text: str) -> int:
+    """Heuristic count for Next.js/JS sitemap modules and embedded XML strings."""
+    n = 0
+    for m in _NEXT_SITEMAP_URL_RE.finditer(text):
+        n += 1
+    # Double-count guard: template literals with url:
+    if n == 0:
+        n = len(re.findall(r"\burl\s*:\s*`[^`]+`", text))
+    embedded = re.findall(r"<urlset[^>]*>.*?</urlset>", text, re.I | re.DOTALL)
+    for block in embedded:
+        n += len(re.findall(r"<loc>", block, re.I))
+    return n
+
+
+def check_sitemap_local(codebase: str) -> dict:
+    """Scan project tree for sitemap XML and sitemap.ts/js (e.g. Next.js App Router)."""
+    root = Path(codebase).expanduser()
+    result = {
+        "exists": False,
+        "url_count": 0,
+        "child_sitemaps": 0,
+        "files": [],
+        "notes": [],
+        "source": "codebase",
+    }
+    paths = _discover_sitemap_paths(root)
+    if not paths:
+        result["notes"].append("No sitemap.xml / sitemap.ts / sitemap/**/route.ts files found")
+        return result
+
+    total_pages = 0
+    total_index_children = 0
+    rel_files = []
+
+    for p in paths:
+        try:
+            text = p.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        rel = str(p.relative_to(root)).replace("\\", "/")
+        rel_files.append(rel)
+
+        suffix = p.suffix.lower()
+        if suffix == ".xml":
+            pages, idx_children = _parse_sitemap_xml_stats(text)
+            total_pages += pages
+            total_index_children += idx_children
+        else:
+            total_pages += _count_urls_in_sitemap_source(text)
+
+    if not rel_files:
+        result["notes"].append("Sitemap paths found but files were not readable")
+        return result
+
+    result["exists"] = True
+    result["files"] = rel_files
+    result["url_count"] = total_pages
+    result["child_sitemaps"] = total_index_children
+    if total_index_children and not total_pages:
+        result["notes"].append(
+            f"Sitemap index XML lists {total_index_children} child sitemap(s) (page URLs not inlined)"
+        )
+    return result
+
+
+def check_sitemap_http(url: str) -> dict:
+    """Fetch /sitemap.xml over HTTP."""
     parsed = urllib.parse.urlparse(url)
     sitemap_url = f"{parsed.scheme}://{parsed.netloc}/sitemap.xml"
     content, _, _, status, err = fetch_url(sitemap_url)
 
-    result = {"exists": False, "url_count": 0}
+    result = {
+        "exists": False,
+        "url_count": 0,
+        "source": "http",
+        "error": err,
+        "status": status,
+        "child_sitemaps": 0,
+    }
     if content and status == 200:
         lower = content.lower()
         if "<urlset" in lower or "<sitemapindex" in lower or "<?xml" in lower:
             result["exists"] = True
-            result["url_count"] = len(re.findall(r"<loc>", content, re.I))
+            pages, idx = _parse_sitemap_xml_stats(content)
+            result["url_count"] = pages if pages else len(re.findall(r"<loc>", content, re.I))
+            result["child_sitemaps"] = idx
     return result
+
+
+def check_sitemap(url: str, codebase: Optional[str] = None) -> dict:
+    """Prefer on-disk sitemap sources when --codebase is set; else use HTTP.
+
+    When the audit runs inside the site repo, pass --codebase to avoid bot blocks.
+    """
+    http = check_sitemap_http(url)
+    if not codebase:
+        return http
+
+    local = check_sitemap_local(codebase)
+    if local["exists"]:
+        merged = {
+            "exists": True,
+            "url_count": local["url_count"],
+            "source": "codebase",
+            "files": local.get("files", []),
+            "notes": list(local.get("notes", [])),
+            "child_sitemaps": local.get("child_sitemaps", 0),
+            "http_reachable": http["exists"],
+        }
+        if http["exists"] and http.get("url_count", 0) != local["url_count"]:
+            merged["notes"].append(
+                f"HTTP sitemap reported {http['url_count']} <loc> entries; codebase scan differs"
+            )
+        if not http["exists"] and http.get("error"):
+            merged["notes"].append(f"HTTP sitemap not used: {http['error']}")
+        return merged
+
+    # No local sitemap files; keep HTTP result but record attempted codebase path
+    out = dict(http)
+    out["codebase_empty"] = True
+    return out
 
 
 def check_llms_txt(url: str) -> dict:
@@ -377,6 +558,13 @@ def main():
     parser.add_argument("--full", action="store_true", help="Show detailed output")
     parser.add_argument("--ua", type=str, default=None,
                         help="Override User-Agent string for all requests")
+    parser.add_argument(
+        "--codebase",
+        type=str,
+        default=None,
+        metavar="DIR",
+        help="Path to the site source repo: scan local sitemap XML / Next.js sitemap.ts (bypasses HTTP bot blocks)",
+    )
     args = parser.parse_args()
 
     global _custom_ua
@@ -505,10 +693,25 @@ def main():
 
     # --- Sitemap ---
     print_section("Sitemap")
-    sitemap = check_sitemap(url)
+    sitemap = check_sitemap(url, codebase=args.codebase)
+    src = sitemap.get("source", "http")
     print_status("sitemap_xml", "yes" if sitemap["exists"] else "no")
+    if src == "codebase":
+        print_status("sitemap_source", "codebase (local files)")
+    elif args.codebase and sitemap.get("codebase_empty"):
+        print_status("sitemap_source", "http (no sitemap files under --codebase)")
+    if sitemap.get("files"):
+        for rel in sitemap["files"][:20]:
+            print(f"    file: {rel}")
+        if len(sitemap["files"]) > 20:
+            print(f"    ... and {len(sitemap['files']) - 20} more")
     if sitemap["exists"]:
         print_status("urls_in_sitemap", sitemap["url_count"])
+        if sitemap.get("child_sitemaps"):
+            print_status("child_sitemaps_in_index", sitemap["child_sitemaps"])
+    if sitemap.get("notes"):
+        for note in sitemap["notes"]:
+            print(f"    [INFO] {note}")
 
     # --- llms.txt ---
     print_section("llms.txt (AI Discovery File)")
@@ -576,7 +779,7 @@ def main():
         issues_p1.append("No robots.txt file")
 
     if not sitemap["exists"]:
-        issues_p1.append("No sitemap.xml found")
+        issues_p1.append("No sitemap found (HTTP or --codebase scan)")
 
     if not llms["exists"]:
         issues_p2.append("No llms.txt file (AI discovery)")
