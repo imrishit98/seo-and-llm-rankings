@@ -3,7 +3,7 @@ name: seo-and-llm-rankings
 description: >-
   Audits websites for traditional SEO health and AI search visibility (GEO). Generates prioritized reports with actionable fixes and ready-to-use prompts for AI coding agents. Covers Google, Bing, ChatGPT, Perplexity, Claude, Gemini, Copilot, and Google AI Overviews. Use when auditing SEO, LLM visibility, generative engine optimization, AI Overviews, or AI search optimization.
 metadata:
-  version: 1.2.2
+  version: 1.2.3
 ---
 
 # SEO & LLM Rankings
@@ -29,6 +29,17 @@ If found, **read it before Phase 1** and treat it as authoritative for that repo
 - **Keep in mind before auditing** -- Constraints, stack quirks, legal/compliance boundaries, canonical domain, locale strategy, or reminders from past audits.
 
 If the user has fixed an issue since the last run, they should remove or edit the matching ignore bullet so it can surface again if it regresses. When generating the report, **omit ignored items** and **apply "keep in mind"** notes when interpreting findings. If neither path exists, proceed as usual; you may suggest creating the file from [references/seo-llm-audit.context.template.md](references/seo-llm-audit.context.template.md) so repeat audits stay focused.
+
+**Maintain this file during the conversation (user-directed updates):**
+When the user asks you to **remember** something for next time, **ignore** a class of findings or specific suggestions, **stop recommending** a fix, or **tweak / refine** how a recommendation should apply going forward, **persist that in the audited project's** `seo-llm-audit.context.md` by editing or creating the file.
+
+- **Write location:** Prefer **repository root** `seo-llm-audit.context.md` (same as read priority). Use `.agents/seo-llm-audit.context.md` only if the user already uses that path or root is not writable; do not maintain two copies unless they ask.
+- **If the file is missing:** Create it (copy structure from [references/seo-llm-audit.context.template.md](references/seo-llm-audit.context.template.md) or use the same two `##` sections with bullet lists).
+- **Where to put each kind of note:**
+  - **Ignore / do not repeat / dismiss / false positive / accepted tradeoff** → under **Things to ignore** (one clear bullet per item).
+  - **Remember / constraint / context / revised recommendation / "do it this way instead"** → under **Keep in mind before auditing**.
+- **Edits:** Add new bullets; **replace or remove** bullets when the user refines or reverses a prior note. **Do not duplicate** the same intent in multiple bullets. Keep wording short and specific enough to act on in a future audit.
+- **Scope:** Only write what the user explicitly asked to persist (or clearly implied). Do not silently log entire audit reports into this file.
 
 **Gather missing context by asking the user:**
 
@@ -134,7 +145,7 @@ This skill supports two audit modes:
 
 ## Audit Workflow
 
-**If root `seo-llm-audit.context.md` or `.agents/seo-llm-audit.context.md` exists in the audited project, read the first one found in that order** and merge its "ignore" and "keep in mind" guidance into every phase below.
+**If root `seo-llm-audit.context.md` or `.agents/seo-llm-audit.context.md` exists in the audited project, read the first one found in that order** and merge its "ignore" and "keep in mind" guidance into every phase below. If the user asks to remember, ignore, or tweak how future audits should treat something, **update that file** (see **Maintain this file** under Before You Start).
 
 ### Phase 1: Technical SEO Scan
 
