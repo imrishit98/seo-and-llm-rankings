@@ -590,6 +590,8 @@ def main():
         print("  Suggestions:")
         print("    - If using Cursor or Claude Code, try WebFetch tool instead")
         print("    - If using another AI agent, try its built-in web browsing")
+        print("    - In Cursor (or any agent with codebase access): scan the project with Glob/Read/Grep")
+        print("      (layouts, sitemap* files, robots.txt) -- same as codebase-mode audit")
         print("    - Try: curl -sL -A \"Mozilla/5.0 ...\" \"" + url + "\"")
         print("    - Check if a firewall or VPN is blocking outbound requests")
         print("    - Paste the page HTML directly for offline analysis")

@@ -3,7 +3,7 @@ name: seo-and-llm-rankings
 description: >-
   Audits websites for traditional SEO health and AI search visibility (GEO). Generates prioritized reports with actionable fixes and ready-to-use prompts for AI coding agents. Covers Google, Bing, ChatGPT, Perplexity, Claude, Gemini, Copilot, and Google AI Overviews. Use when auditing SEO, LLM visibility, generative engine optimization, AI Overviews, or AI search optimization.
 metadata:
-  version: 1.2.0
+  version: 1.2.1
 ---
 
 # SEO & LLM Rankings
@@ -96,6 +96,8 @@ python3 scripts/seo_audit.py "https://example.com" --codebase /path/to/the/site/
 
 The script discovers `sitemap*.xml`, Next.js `sitemap.ts` / `sitemap.js`, and `**/sitemap/**/route.ts`, aggregates `<loc>` counts and `url:` entries, and reports which files were used. If the skill files live in a different repo than the site, point `--codebase` at the **audited site root**, not the skill install path.
 
+**If the script fails or cannot run** (Python error, wrong path, sandbox blocks shell, fetch failure before the audit completes, etc.), **do not stop the audit.** Have the **AI agent scan the project with its file tools** instead: **Glob** for sitemap and layout paths, **Read** those files, **Grep** for meta tags and schema. In **Cursor**, this is the usual recovery path; other agents (Claude Code, Codex, Windsurf) should do the same with their codebase search and file reads.
+
 ---
 
 ## Audit Mode Selection
@@ -156,6 +158,8 @@ python3 scripts/seo_audit.py "https://example.com" --full
 ```
 
 The script has built-in retry logic and User-Agent rotation. If the script reports a fetch failure, it will print a diagnostic message with the status code and suggested next steps.
+
+**If the script fails entirely** (does not run, exits before finishing, or the environment cannot execute it), the **AI agent** should continue the audit using **file scanning**: Glob / Read / Grep over the audited workspace (sitemap sources, `robots.txt`, layouts, pages). **Cursor** agents typically do this by default; treat it as the required fallback whenever the script is not available.
 
 **Fallback 2: curl with browser User-Agent**
 
@@ -761,7 +765,7 @@ For detailed ranking factors per platform, see [references/platform-ranking-fact
 
 ## Scripts
 
-- `scripts/seo_audit.py` -- Full SEO + GEO audit (no API required). Checks meta tags, headings, robots.txt, sitemap, llms.txt, AI crawlers, schema, performance. Use `--codebase` to read sitemap XML and Next.js sitemap modules from disk when HTTP is blocked.
+- `scripts/seo_audit.py` -- Full SEO + GEO audit (no API required). Checks meta tags, headings, robots.txt, sitemap, llms.txt, AI crawlers, schema, performance. Use `--codebase` to read sitemap XML and Next.js sitemap modules from disk when HTTP is blocked. If the script cannot run or fails, replicate the same checks via the agent's file tools (Glob, Read, Grep); **Cursor** is the typical environment for this fallback.
 
 ```bash
 python3 scripts/seo_audit.py "https://example.com"          # summary
@@ -789,6 +793,7 @@ URL fetching can fail for many reasons. Use this table to diagnose and recover.
 | `curl: command not found` | Windows without curl or restricted env | Use Python script (`scripts/seo_audit.py`) or `WebFetch` |
 | Script exits with code 2 | Connection/timeout error (no HTTP status) | Network issue; try `WebFetch` or check VPN/firewall |
 | Script exits with code 1 | HTTP error (got a status code back) | Check the status code in output; likely bot detection |
+| Script will not run or crashes | Missing Python, path, or sandbox restrictions | Use **AI agent file scanning** (Glob / Read / Grep on the site repo); **Cursor** is the usual platform |
 
 **Platform-specific notes:**
 
